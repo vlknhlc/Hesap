@@ -50,6 +50,7 @@ input:focus,select:focus{outline:none;border-color:#38bdf8}
       <select id="y-sel" onchange="yukle()" class="p-2 rounded-lg font-semibold"></select>
       <button onclick="oncekiAyiKopyala()" class="bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg text-sm font-semibold transition">Önceki Ayı Kopyala</button>
       <button id="geri-al" onclick="geriAl()" disabled class="bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed">↩ Geri al</button>
+      <button onclick="karsilastirAc()" class="bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg text-sm font-semibold transition">⚖️ Karşılaştır</button>
       <button onclick="sifreBelirle()" class="text-slate-400 hover:text-white text-xs px-2">🔑 Şifre belirle</button>
       <button onclick="cikisYap()" class="text-slate-400 hover:text-white text-sm px-2">Çıkış</button>
     </div>
@@ -91,6 +92,22 @@ input:focus,select:focus{outline:none;border-color:#38bdf8}
       <button onclick="document.getElementById('file-input').click()" class="bg-amber-600 hover:bg-amber-500 px-3 py-1.5 rounded-lg text-xs font-bold">📤 Geri yükle</button>
       <input type="file" id="file-input" onchange="yedekYukle(event)" class="hidden" accept=".json">
     </div>
+  </div>
+</div>
+
+<!-- AY KARŞILAŞTIRMA -->
+<div id="kars" class="hidden fixed inset-0 z-50 bg-black/70 overflow-y-auto p-3 md:p-8" onclick="if(event.target===this)karsilastirKapat()">
+  <div class="max-w-4xl mx-auto card rounded-xl p-4 md:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-sky-400">⚖️ Ay Karşılaştırma</h2>
+      <button onclick="karsilastirKapat()" class="text-slate-400 hover:text-white px-2 text-lg" aria-label="Kapat">✕</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2 mb-3">
+      <div class="flex gap-1"><select id="ka-m" class="p-2 rounded-lg text-sm flex-1 min-w-0"></select><select id="ka-y" class="p-2 rounded-lg text-sm"></select></div>
+      <div class="flex gap-1"><select id="kb-m" class="p-2 rounded-lg text-sm flex-1 min-w-0"></select><select id="kb-y" class="p-2 rounded-lg text-sm"></select></div>
+    </div>
+    <button onclick="karsilastirCalistir()" class="bg-sky-600 hover:bg-sky-500 w-full py-2 rounded-lg font-bold text-sm mb-4 transition">Kontrol et</button>
+    <div id="kars-sonuc"></div>
   </div>
 </div>
 
@@ -316,6 +333,62 @@ function uyariCiz() {
     ${l.length > 10 ? `<p class="text-xs text-slate-400 mt-2">+${l.length - 10} ödeme daha</p>` : ''}
     <p class="text-xs text-slate-400 mt-2">Ödediysen ✓ Ödendi'ye bas. Satırın kendisine basarak o aya gidebilirsin.</p></div>`;
 }
+// ---- Ay karşılaştırma ----
+const para = n => n.toLocaleString('tr-TR') + ' TL';
+const topla = l => l.reduce((t, x) => t + (parseFloat(x.tu) || 0), 0);
+function ayOzet(k) {
+  const d = tum[k] || bos(), g = topla(d.gelirler || []), gi = topla(d.giderler || []);
+  return {d, g, gi, kalan: topla((d.giderler || []).filter(x => !x.od)), net: g - gi};
+}
+function kolon(baslik, o) {
+  const satir = (x, gider) => `<div class="flex items-center justify-between gap-1 text-xs py-1 border-b border-slate-700/60"><span class="truncate">${gider && x.od ? '✓ ' : ''}${x.gu ? `<span class="text-slate-500">${esc(x.gu)}</span> ` : ''}${esc(x.ad)}</span><span class="shrink-0 font-semibold">${para(parseFloat(x.tu) || 0)}</span></div>`;
+  const gd = [...(o.d.giderler || [])].sort((a, b) => (parseInt(a.gu) || 999) - (parseInt(b.gu) || 999));
+  const bosYazi = '<p class="text-xs text-slate-500 py-1">Kayıt yok</p>';
+  const ozet = (ad, v, renk) => `<div class="flex justify-between gap-1"><span class="text-slate-400">${ad}</span><b class="${renk}">${para(v)}</b></div>`;
+  return `<div class="min-w-0">
+    <h3 class="font-bold text-sky-300 mb-2 text-sm md:text-base">${baslik}</h3>
+    <div class="space-y-1 mb-3 text-xs">
+      ${ozet('Gelir', o.g, 'text-emerald-400')}${ozet('Gider', o.gi, 'text-rose-400')}${ozet('Ödenecek', o.kalan, 'text-amber-400')}${ozet('Net', o.net, o.net >= 0 ? 'text-emerald-400' : 'text-rose-400')}
+    </div>
+    <p class="text-xs font-bold text-emerald-400 mt-3 mb-1">Gelirler</p>${(o.d.gelirler || []).map(x => satir(x, false)).join('') || bosYazi}
+    <p class="text-xs font-bold text-rose-400 mt-3 mb-1">Giderler</p>${gd.map(x => satir(x, true)).join('') || bosYazi}
+  </div>`;
+}
+function secimleriDoldur() {
+  ['ka', 'kb'].forEach(p => {
+    const m = $(p + '-m'), y = $(p + '-y');
+    if (!m.options.length) AYLAR.forEach((a, i) => m.add(new Option(a, i)));
+    y.innerHTML = ''; [...$('y-sel').options].forEach(o => y.add(new Option(o.value, o.value)));
+  });
+}
+window.karsilastirAc = () => {
+  secimleriDoldur();
+  const m = +$('m-sel').value, y = +$('y-sel').value;
+  const m2 = (m + 1) % 12, y2 = m === 11 ? y + 1 : y;
+  $('ka-m').value = m; $('ka-y').value = y;
+  $('kb-m').value = m2;
+  $('kb-y').value = [...$('kb-y').options].some(o => +o.value === y2) ? y2 : y;
+  $('kars-sonuc').innerHTML = '';
+  $('kars').classList.remove('hidden');
+};
+window.karsilastirKapat = () => $('kars').classList.add('hidden');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') karsilastirKapat(); });
+window.karsilastirCalistir = () => {
+  const ka = `${$('ka-y').value}_${$('ka-m').value}`, kb = `${$('kb-y').value}_${$('kb-m').value}`;
+  const a = ayOzet(ka), b = ayOzet(kb);
+  const adA = `${AYLAR[$('ka-m').value]} ${$('ka-y').value}`, adB = `${AYLAR[$('kb-m').value]} ${$('kb-y').value}`;
+  const fark = (ad, x, y, gider) => {
+    const f = y - x, iyi = gider ? f <= 0 : f >= 0;
+    return `<div class="flex justify-between gap-2 text-xs md:text-sm"><span class="text-slate-400">${ad}</span><b class="${f === 0 ? 'text-slate-300' : iyi ? 'text-emerald-400' : 'text-rose-400'}">${f > 0 ? '+' : ''}${para(f)}</b></div>`;
+  };
+  $('kars-sonuc').innerHTML = `
+    <div class="rounded-lg bg-slate-800 border border-slate-700 p-3 mb-4 space-y-1">
+      <p class="text-xs text-slate-400 mb-1">${adB}, ${adA} ayına göre fark</p>
+      ${fark('Gelir', a.g, b.g, false)}${fark('Gider', a.gi, b.gi, true)}${fark('Net', a.net, b.net, false)}
+    </div>
+    <div class="grid grid-cols-2 gap-3 md:gap-6">${kolon(adA, a)}${kolon(adB, b)}</div>`;
+};
+
 // ---- Geri al ----
 let gecmis = [];
 const sj = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v);
