@@ -340,18 +340,19 @@ function ayOzet(k) {
   const d = tum[k] || bos(), g = topla(d.gelirler || []), gi = topla(d.giderler || []);
   return {d, g, gi, kalan: topla((d.giderler || []).filter(x => !x.od)), net: g - gi};
 }
-function kolon(baslik, o) {
-  const satir = (x, gider) => `<div class="flex items-center justify-between gap-1 text-xs py-1 border-b border-slate-700/60"><span class="truncate">${gider && x.od ? '✓ ' : ''}${x.gu ? `<span class="text-slate-500">${esc(x.gu)}</span> ` : ''}${esc(x.ad)}</span><span class="shrink-0 font-semibold">${para(parseFloat(x.tu) || 0)}</span></div>`;
-  const gd = [...(o.d.giderler || [])].sort((a, b) => (parseInt(a.gu) || 999) - (parseInt(b.gu) || 999));
+function kolon(baslik, o, side, hedefAd) {
+  const satir = (x, gider, i) => `<label class="flex items-center gap-2 text-xs py-1 border-b border-slate-700/60 cursor-pointer"><input type="checkbox" class="kc accent-sky-500 shrink-0 w-4 h-4" data-s="${side}" data-t="${gider ? 'i' : 'g'}" data-i="${i}"><span class="truncate flex-1">${gider && x.od ? '✓ ' : ''}${x.gu ? `<span class="text-slate-500">${esc(x.gu)}</span> ` : ''}${esc(x.ad)}</span><span class="shrink-0 font-semibold">${para(parseFloat(x.tu) || 0)}</span></label>`;
+  const gd = (o.d.giderler || []).map((x, i) => ({x, i})).sort((p, q) => (parseInt(p.x.gu) || 999) - (parseInt(q.x.gu) || 999));
   const bosYazi = '<p class="text-xs text-slate-500 py-1">Kayıt yok</p>';
   const ozet = (ad, v, renk) => `<div class="flex justify-between gap-1"><span class="text-slate-400">${ad}</span><b class="${renk}">${para(v)}</b></div>`;
   return `<div class="min-w-0">
     <h3 class="font-bold text-sky-300 mb-2 text-sm md:text-base">${baslik}</h3>
+    <button onclick="karsiyaEkle('${side}')" class="w-full mb-3 bg-emerald-700 hover:bg-emerald-600 text-xs font-bold py-1.5 px-2 rounded-lg transition">${side === 'a' ? '' : '← '}Seçilenleri ${hedefAd} ayına ekle${side === 'a' ? ' →' : ''}</button>
     <div class="space-y-1 mb-3 text-xs">
       ${ozet('Gelir', o.g, 'text-emerald-400')}${ozet('Gider', o.gi, 'text-rose-400')}${ozet('Ödenecek', o.kalan, 'text-amber-400')}${ozet('Net', o.net, o.net >= 0 ? 'text-emerald-400' : 'text-rose-400')}
     </div>
-    <p class="text-xs font-bold text-emerald-400 mt-3 mb-1">Gelirler</p>${(o.d.gelirler || []).map(x => satir(x, false)).join('') || bosYazi}
-    <p class="text-xs font-bold text-rose-400 mt-3 mb-1">Giderler</p>${gd.map(x => satir(x, true)).join('') || bosYazi}
+    <p class="text-xs font-bold text-emerald-400 mt-3 mb-1">Gelirler</p>${(o.d.gelirler || []).map((x, i) => satir(x, false, i)).join('') || bosYazi}
+    <p class="text-xs font-bold text-rose-400 mt-3 mb-1">Giderler</p>${gd.map(r => satir(r.x, true, r.i)).join('') || bosYazi}
   </div>`;
 }
 function secimleriDoldur() {
@@ -376,6 +377,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') karsilastirK
 window.karsilastirCalistir = () => {
   const ka = `${$('ka-y').value}_${$('ka-m').value}`, kb = `${$('kb-y').value}_${$('kb-m').value}`;
   const a = ayOzet(ka), b = ayOzet(kb);
+  karsi = {ka, kb};
   const adA = `${AYLAR[$('ka-m').value]} ${$('ka-y').value}`, adB = `${AYLAR[$('kb-m').value]} ${$('kb-y').value}`;
   const fark = (ad, x, y, gider) => {
     const f = y - x, iyi = gider ? f <= 0 : f >= 0;
@@ -386,7 +388,33 @@ window.karsilastirCalistir = () => {
       <p class="text-xs text-slate-400 mb-1">${adB}, ${adA} ayına göre fark</p>
       ${fark('Gelir', a.g, b.g, false)}${fark('Gider', a.gi, b.gi, true)}${fark('Net', a.net, b.net, false)}
     </div>
-    <div class="grid grid-cols-2 gap-3 md:gap-6">${kolon(adA, a)}${kolon(adB, b)}</div>`;
+    <p id="kars-durum" class="text-xs text-emerald-400 mb-3 min-h-[1rem]"></p>
+    <div class="grid grid-cols-2 gap-3 md:gap-6">${kolon(adA, a, 'a', adB)}${kolon(adB, b, 'b', adA)}</div>`;
+};
+
+let karsi = null;
+const durum = m => { const e = $('kars-durum'); if (e) e.textContent = m; };
+window.karsiyaEkle = async side => {
+  if (!karsi) return;
+  const kaynak = side === 'a' ? karsi.ka : karsi.kb, hedef = side === 'a' ? karsi.kb : karsi.ka;
+  if (kaynak === hedef) return durum('⚠️ İki taraf da aynı ay. Farklı iki ay seçip tekrar kontrol et.');
+  const sec = [...document.querySelectorAll(`#kars-sonuc .kc[data-s="${side}"]:checked`)];
+  if (!sec.length) return durum('⚠️ Önce eklemek istediğin kayıtları işaretle.');
+  const src = tum[kaynak] || bos();
+  const hed = JSON.parse(JSON.stringify(tum[hedef] || bos()));
+  hed.gelirler = hed.gelirler || []; hed.giderler = hed.giderler || [];
+  sec.forEach(c => {
+    const gelir = c.dataset.t === 'g', x = (gelir ? src.gelirler : src.giderler)[+c.dataset.i];
+    if (!x) return;
+    if (gelir) hed.gelirler.push({ad: x.ad, tu: x.tu, gu: x.gu});
+    else hed.giderler.push({ad: x.ad, tu: x.tu, gu: x.gu, od: false, taksitId: ''});
+  });
+  snapAl();
+  try { await setDoc(ref(hedef), hed); } catch (e) { return durum('⚠️ Kaydedilemedi: ' + e.message); }
+  tum[hedef] = hed; uyariCiz();
+  if (hedef === donem()) yukle();
+  karsilastirCalistir();
+  durum(`✅ ${sec.length} kayıt eklendi. Yanlışsa ana ekrandaki ↩ Geri al ile döndürebilirsin.`);
 };
 
 // ---- Geri al ----
