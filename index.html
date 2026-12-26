@@ -64,12 +64,16 @@ input:focus,select:focus{outline:none;border-color:#38bdf8}
     <div class="card p-4 rounded-xl"><p class="text-xs text-slate-400 font-semibold">Net Durum</p><p id="net-durum" class="text-xl font-bold">0 TL</p></div>
   </div>
 
-  <div class="card rounded-xl p-6 mb-6">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="text-lg font-bold text-emerald-400">💰 Aylık Gelirler</h2>
-      <button onclick="satirEkle('gelir-listesi')" class="bg-emerald-600 hover:bg-emerald-500 text-xs px-3 py-1.5 rounded-lg font-bold transition">+ Gelir Ekle</button>
+  <div class="card rounded-xl p-4 mb-6">
+    <div class="flex items-center justify-between gap-2">
+      <button id="gelir-baslik" onclick="gelirAcKapa()" aria-expanded="false" aria-controls="gelir-listesi" class="flex-1 flex items-center gap-2 text-left py-1 min-w-0">
+        <span class="text-lg font-bold text-emerald-400 shrink-0">💰 Aylık Gelirler</span>
+        <span id="gelir-ozet" class="text-sm text-slate-400 truncate"></span>
+        <span id="gelir-ok" class="ml-auto pl-2 text-slate-400 transition-transform duration-200">▼</span>
+      </button>
+      <button onclick="gelirEkle()" class="bg-emerald-600 hover:bg-emerald-500 text-xs px-3 py-1.5 rounded-lg font-bold transition shrink-0">+ Gelir Ekle</button>
     </div>
-    <div id="gelir-listesi" class="space-y-2"></div>
+    <div id="gelir-listesi" class="space-y-2 mt-4 hidden"></div>
   </div>
 
   <div class="card rounded-xl p-6 mb-6">
@@ -117,6 +121,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const buYil = new Date().getFullYear();
 for (let y = buYil - 1; y <= buYil + 10; y++) $('y-sel').add(new Option(y, y, false, y === buYil));
 $('m-sel').value = new Date().getMonth();
+
+// ---- Gelirler açılır menü ----
+function gelirAc(ac) {
+  $('gelir-listesi').classList.toggle('hidden', !ac);
+  $('gelir-ok').style.transform = ac ? 'rotate(180deg)' : '';
+  $('gelir-baslik').setAttribute('aria-expanded', ac);
+  try { localStorage.setItem('gelirAcik', ac ? '1' : '0'); } catch (e) {}
+}
+window.gelirAcKapa = () => gelirAc($('gelir-listesi').classList.contains('hidden'));
+window.gelirEkle = () => { gelirAc(true); satirEkle('gelir-listesi'); };
+try { gelirAc(localStorage.getItem('gelirAcik') === '1'); } catch (e) { gelirAc(false); }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
@@ -367,7 +382,9 @@ function rapor() {
     gi += t; if (!r.querySelector('.in-od').checked) k += t;
   });
   const net = g - gi, f = n => n.toLocaleString('tr-TR') + ' TL';
-  $('top-gelir').textContent = f(g); $('top-gider').textContent = f(gi); $('odenecek-kalan').textContent = f(k);
+  $('top-gelir').textContent = f(g);
+  const adet = $('gelir-listesi').children.length;
+  $('gelir-ozet').textContent = adet ? `· ${adet} kayıt · ${f(g)}` : '· kayıt yok'; $('top-gider').textContent = f(gi); $('odenecek-kalan').textContent = f(k);
   $('net-durum').textContent = (net >= 0 ? '+' : '') + f(net);
   $('net-durum').className = 'text-xl font-bold ' + (net >= 0 ? 'text-emerald-400' : 'text-rose-400');
 }
